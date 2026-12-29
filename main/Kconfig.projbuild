@@ -1,0 +1,461 @@
+menu "Wi-Fi Access Point"
+
+    config WIFI_AP_SSID
+        string "AP SSID"
+        default "ESP32C6-AP"
+        help
+            SSID broadcast by the ESP32-C6 access point. Shown on the OLED INFO
+            screen together with the password below.
+
+    config WIFI_AP_PASSWORD
+        string "AP Password"
+        default "haslo1234"
+        help
+            WPA2 passphrase for the access point (minimum 8 characters).
+            Change this from the default before deploying the device.
+            The password is never written to the serial log.
+
+    config WIFI_AP_CHANNEL
+        int "AP Channel"
+        default 1
+        range 1 13
+
+    config WIFI_AP_MAX_CONN
+        int "Max Connected Stations"
+        default 4
+        range 1 10
+
+endmenu
+
+menu "Hardware Features"
+
+    config OLED_ENABLE
+        bool "Enable OLED Display"
+        default y
+        help
+            Enable OLED display support for status and menu display.
+            
+            When enabled:
+            - Display shows temperature, setpoint, PWM duty, remaining time
+            - Menu system can be navigated (if encoder enabled)
+            
+            Disable this if your hardware doesn't have an OLED display
+            or you want to reduce code size.
+            
+            Default: Enabled
+
+    config LED_ENABLE
+        bool "Enable LED Indicators"
+        default y
+        help
+            Enable LED indicator support (RGB LED + PWM LED).
+            
+            When enabled:
+            - RGB LED shows regulation state (GREEN=stopped, RED=active)
+            - PWM LED brightness indicates heating output level
+            
+            Disable this if your hardware doesn't have LEDs
+            or you want to reduce code size.
+            
+            Default: Enabled
+
+    config RELAY_GPIO_PIN
+        int "Relay GPIO Pin"
+        default 11
+        range 0 30
+        help
+            GPIO connected to the relay (or SSR) input. The relay is driven
+            to its OFF state during early boot, before Wi-Fi starts.
+
+    config RELAY_ACTIVE_HIGH
+        bool "Relay Active-High"
+        default y
+        help
+            Enable if the relay module turns ON when its input is driven high
+            (typical for SSR inputs and "JQC" style boards wired active-high).
+            Disable for active-LOW optocoupler relay modules, which turn ON
+            when the input is driven low - with the wrong setting the heater
+            logic would be inverted.
+
+    config STATUS_LED_GPIO
+        int "Status (WS2812 RGB) LED GPIO Pin"
+        depends on LED_ENABLE
+        default 8
+        range 0 30
+        help
+            GPIO connected to the WS2812 addressable RGB status LED
+            data input.
+
+            Default: 8
+
+    config PWM_LED_GPIO
+        int "PWM LED GPIO Pin"
+        depends on LED_ENABLE
+        default 10
+        range 0 30
+        help
+            GPIO connected to the PWM-controlled LED (heater output
+            visualisation).
+
+            Default: 10
+
+    config LED_BRIGHTNESS_PERCENT
+        int "LED Default Brightness (percent)"
+        depends on LED_ENABLE
+        default 16
+        range 0 100
+        help
+            Default LED brightness in percent. This preserves the numeric
+            value of the previous hardcoded RGB_LED_DEFAULT_BRIGHTNESS
+            define (16); that define was not applied to any pixel value,
+            so this setting does not change LED output by itself.
+
+            Default: 16
+
+endmenu
+
+menu "Display Configuration"
+    depends on OLED_ENABLE
+
+    # Display controller is fixed to SH1106. The project previously supported
+    # SSD1306, but that option has been removed to simplify configuration.
+
+    config OLED_I2C_SDA_GPIO
+        int "OLED I2C SDA Pin (GPIO)"
+        default 6
+        range 0 30
+        help
+            GPIO pin used for I2C SDA line to OLED display.
+            Default: GPIO 6
+
+    config OLED_I2C_SCL_GPIO
+        int "OLED I2C SCL Pin (GPIO)"
+        default 7
+        range 0 30
+        help
+            GPIO pin used for I2C SCL line to OLED display.
+            Default: GPIO 7
+
+    config OLED_I2C_FREQ_HZ
+        int "OLED I2C Clock Frequency (Hz)"
+        default 400000
+        range 10000 1000000
+        help
+            I2C clock speed for OLED display. 400kHz recommended.
+            Lower speeds may improve stability on long wires.
+
+endmenu
+
+menu "Temperature Sensor Configuration"
+
+    # MAX6675 is the only supported sensor
+    config TEMP_SENSOR_MAX6675
+        bool
+        default y
+
+    config TEMP_MEAS_EMA_ALPHA_PERCENT
+        int "EMA Weight of Newest Sample (percent)"
+        default 20
+        range 1 90
+        help
+            Exponential Moving Average (EMA) weight of the newest sample,
+            in percent. The filtered temperature is
+            alpha * new_reading + (1 - alpha) * previous_filtered, so 20
+            (the default) means 20% new reading + 80% previous value.
+            Lower values smooth more (slower response); higher values
+            track the sensor more closely (noisier).
+
+            Default: 20
+
+    config TEMP_MEAS_SAMPLE_MS
+        int "Sample Period / Conversion Wait (milliseconds)"
+        default 250
+        range 100 2000
+        help
+            Conversion wait / sample period of the background temperature
+            measurement task: the delay between starting a sensor
+            conversion and reading its result. The MAX6675 needs at
+            least ~220 ms per conversion, so values below that may read
+            stale data.
+
+            Default: 250
+
+    menu "MAX6675 Configuration"
+
+        config MAX6675_SPI_HOST
+            int "SPI Host (0=SPI1, 1=SPI2, 2=SPI3)"
+            default 1
+            range 0 2
+            help
+                SPI host controller to use for MAX6675.
+                0 = SPI1 (typically flash)
+                1 = SPI2 (recommended)
+                2 = SPI3
+                Default: 1 (SPI2)
+
+        config MAX6675_PIN_MISO
+            int "MISO Pin (Data Out from MAX6675)"
+            default 19
+            range 0 30
+            help
+                GPIO pin for SPI MISO (Master In Slave Out).
+                Receives data from MAX6675.
+                Default: GPIO 19
+                Note: Avoid GPIO 6 (OLED SDA), GPIO 7 (OLED SCL), GPIO 8 (RGB LED), GPIO 10 (PWM LED)
+
+        config MAX6675_PIN_CS
+            int "CS Pin (Chip Select)"
+            default 5
+            range 0 30
+            help
+                GPIO pin for SPI chip select.
+                Active low - pulls low to read MAX6675.
+                Default: GPIO 5
+                Note: Avoid GPIO 6 (OLED SDA), GPIO 7 (OLED SCL), GPIO 8 (RGB LED), GPIO 10 (PWM LED)
+
+        config MAX6675_PIN_SCK
+            int "SCK Pin (SPI Clock)"
+            default 18
+            range 0 30
+            help
+                GPIO pin for SPI clock.
+                MAX supports up to 4.3 MHz.
+                Default: GPIO 18
+                Note: Avoid GPIO 6 (OLED SDA), GPIO 7 (OLED SCL), GPIO 8 (RGB LED), GPIO 10 (PWM LED)
+
+        config MAX6675_PIN_MOSI
+            int "MOSI Pin (SPI MOSI - not used by MAX6675)"
+            default 20
+            range 0 30
+            help
+                GPIO pin for SPI MOSI (Master Out Slave In).
+                MAX6675 doesn't use MOSI, but setting a valid pin helps if sharing the bus.
+                Default: GPIO 20
+
+        config MAX6675_SPI_CLOCK_HZ
+            int "SPI Clock Frequency (Hz)"
+            default 1000000
+            range 100000 4300000
+            help
+                SPI clock frequency for MAX6675.
+                Maximum: 4.3 MHz (4300000 Hz)
+                Conservative: 1.0 MHz (1000000 Hz) - recommended for reliability
+                Default: 1000000 (reduces communication errors)
+
+        config MAX6675_CONVERSION_TIME_MS
+            int "Conversion Time (milliseconds)"
+            default 250
+            range 220 500
+            help
+                Wait time for MAX6675 thermocouple conversion.
+                Typical conversion time: 220ms, use 250ms for safety margin.
+                Default: 250ms
+
+    endmenu
+
+endmenu
+
+menu "EC11 Rotary Encoder Configuration"
+    depends on OLED_ENABLE
+
+    config EC11_ENABLE
+        bool "Enable EC11 Rotary Encoder"
+        default y
+        depends on SOC_PCNT_SUPPORTED
+        help
+            Enable support for EC11 rotary encoder with integrated push button.
+            
+            Uses ESP32-C6 PCNT (Pulse Counter) peripheral for hardware quadrature decoding:
+            ✅ Zero CPU usage - no ISR overhead for encoder
+            ✅ Higher reliability - no missed edges
+            ✅ Supports faster rotation speeds (>10,000 RPM)
+            ✅ Built-in hardware glitch filter (debouncing)
+            ✅ Lower power consumption
+            
+            Features:
+            - Hardware quadrature decoding (TRA/TRB signals via PCNT)
+            - Push button input (PSH via GPIO ISR)
+            - Configurable glitch filtering
+            - 32-bit position tracking
+            
+            Useful for:
+            - Menu navigation
+            - Parameter adjustment (temperature setpoint, PID gains, etc.)
+            - User interface control
+            
+            Requires: ESP32-C6 or other PCNT-capable chip
+
+    config EC11_PIN_TRA
+        int "TRA Pin (Quadrature A Signal)"
+        depends on EC11_ENABLE
+        default 2
+        range 0 30
+        help
+            GPIO pin connected to EC11 TRA output (quadrature A signal).
+            
+            ⚠️  CRITICAL: AVOID GPIO 12 and GPIO 13 - used by USB interface!
+            
+            RECOMMENDED safe options (non-strapping, not used):
+            - GPIO 2, 3: GOOD (no conflicts)
+            - GPIO 14, 15, 21, 22, 23: GOOD (no conflicts)
+            
+            AVOID strapping pins (affect boot): GPIO 0, 8, 9
+            
+            AVOID these already-used pins:
+            - GPIO 5: MAX6675 CS
+            - GPIO 6: OLED I2C SDA
+            - GPIO 7: OLED I2C SCL
+            - GPIO 8: WS2812 RGB LED
+            - GPIO 10: PWM LED
+            - GPIO 11: Relay control
+            - GPIO 12: USB D- (DO NOT USE!)
+            - GPIO 13: USB D+ (DO NOT USE!)
+            - GPIO 18: MAX6675 SCK
+            - GPIO 19: MAX6675 MISO
+            - GPIO 20: MAX6675 MOSI
+            
+            Default: GPIO 2
+
+    config EC11_PIN_TRB
+        int "TRB Pin (Quadrature B Signal)"
+        depends on EC11_ENABLE
+        default 3
+        range 0 30
+        help
+            GPIO pin connected to EC11 TRB output (quadrature B signal).
+            Must be different from TRA pin.
+            
+            ⚠️  CRITICAL: AVOID GPIO 12 and GPIO 13 - used by USB interface!
+            
+            RECOMMENDED safe options (non-strapping, not used):
+            - GPIO 2, 3: GOOD (no conflicts)
+            - GPIO 14, 15, 21, 22, 23: GOOD (no conflicts)
+            
+            AVOID strapping pins (affect boot): GPIO 0, 8, 9
+            
+            AVOID these already-used pins:
+            - GPIO 5: MAX6675 CS
+            - GPIO 6: OLED I2C SDA
+            - GPIO 7: OLED I2C SCL
+            - GPIO 8: WS2812 RGB LED
+            - GPIO 10: PWM LED
+            - GPIO 11: Relay control
+            - GPIO 12: USB D- (DO NOT USE!)
+            - GPIO 13: USB D+ (DO NOT USE!)
+            - GPIO 18: MAX6675 SCK
+            - GPIO 19: MAX6675 MISO
+            - GPIO 20: MAX6675 MOSI
+            
+            Default: GPIO 3
+
+    config EC11_PIN_PSH
+        int "PSH Pin (Push Button Switch)"
+        depends on EC11_ENABLE
+        default 1
+        range 0 30
+        help
+            GPIO pin connected to EC11 PSH button switch (active LOW).
+            Must be different from TRA and TRB pins.
+            
+            ⚠️  CRITICAL: AVOID GPIO 12 and GPIO 13 - used by USB interface!
+            
+            RECOMMENDED safe options (non-strapping, not used):
+            - GPIO 1: GOOD (no conflicts)
+            - GPIO 2, 3, 14, 15, 21, 22, 23: GOOD (no conflicts)
+            
+            AVOID strapping pins (affect boot): GPIO 0, 8, 9
+            
+            AVOID these already-used pins:
+            - GPIO 5: MAX6675 CS
+            - GPIO 6: OLED I2C SDA
+            - GPIO 7: OLED I2C SCL
+            - GPIO 8: WS2812 RGB LED
+            - GPIO 10: PWM LED
+            - GPIO 11: Relay control
+            - GPIO 12: USB D- (DO NOT USE!)
+            - GPIO 13: USB D+ (DO NOT USE!)
+            - GPIO 18: MAX6675 SCK
+            - GPIO 19: MAX6675 MISO
+            - GPIO 20: MAX6675 MOSI
+            
+            Default: GPIO 1
+
+    config EC11_PULL_UP
+        bool "Enable Internal Pull-Up Resistors"
+        depends on EC11_ENABLE
+        default y
+        help
+            Enable internal pull-up resistors on TRA/TRB/PSH pins.
+            
+            The EC11 encoder typically requires pull-up resistors on all three pins.
+            
+            - Enable (recommended): Use ESP32-C6 internal pull-ups (~45kΩ)
+            - Disable: Use only if you have external pull-up resistors (4.7kΩ recommended)
+            
+            Default: Enabled (use internal pull-ups)
+
+    config EC11_DEBOUNCE_ENCODER_MS
+        int "Encoder Debounce Time (milliseconds)"
+        depends on EC11_ENABLE
+        default 1
+        range 0 50
+        help
+            Debounce time for encoder rotation (TRA/TRB transitions).
+            
+            Filters out mechanical bounce and electrical noise.
+            
+            - 0-1ms: Maximum responsiveness (may have noise)
+            - 2-5ms: Good balance (recommended for most encoders)
+            - 10-50ms: Maximum noise immunity (slower response)
+            
+            Note: This is minimum time between valid transitions.
+            Too low may cause false counts, too high may miss fast rotations.
+            
+            Default: 1ms
+
+    config EC11_DEBOUNCE_BUTTON_MS
+        int "Button Debounce Time (milliseconds)"
+        depends on EC11_ENABLE
+        default 50
+        range 0 200
+        help
+            Debounce time for push button (PSH transitions).
+            
+            Prevents multiple trigger events from single button press.
+            
+            - 20-50ms: Good for quality buttons (recommended)
+            - 50-100ms: Good for average buttons
+            - 100-200ms: Maximum debouncing for noisy buttons
+            
+            Note: This is minimum time between press/release events.
+            Too low may cause double-clicks, too high may feel sluggish.
+            
+            Default: 50ms
+
+endmenu
+
+menu "Debug Configuration"
+
+    config STACK_MONITOR_ENABLE
+        bool "Enable Stack Usage Monitoring"
+        default n
+        help
+            Enable periodic stack high water mark logging for all FreeRTOS tasks.
+            
+            When enabled, each task will log its current and minimum stack
+            free space (in words) every 30 seconds. The minimum value
+            represents peak stack usage since boot.
+            
+            Use this feature to:
+            - Tune task stack sizes during development
+            - Identify tasks that may need more stack space
+            - Detect stack overflow risks before they occur
+            
+            Output format: [STACK] task_name: X free (min: Y)
+            
+            Note: Disable in production to reduce log verbosity and
+            minimize code size.
+            
+            Default: Disabled
+
+endmenu

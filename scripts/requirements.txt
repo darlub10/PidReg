@@ -1,0 +1,8 @@
+# Python dependencies for scripts/pid_ws_logger_gui.py
+# Install:
+#   python -m pip install -r scripts/requirements.txt
+
+nicegui
+websockets
+numpy
+pandas

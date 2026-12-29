@@ -1,0 +1,9 @@
+# Enable timestamps in logs
+CONFIG_LOG_TIMESTAMP_SOURCE_RTOS=y
+
+# Required on ESP-IDF v6.x so /log registers WebSocket clients right after handshake
+CONFIG_HTTPD_WS_POST_HANDSHAKE_CB_SUPPORT=y
+
+# All other defaults (Wi-Fi AP SSID/password/channel, MAX6675 sensor,
+# OLED/EC11, relay pin and polarity) come from main/Kconfig.projbuild.
+# To change them: idf.py menuconfig

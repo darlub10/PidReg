@@ -1,0 +1,114 @@
+name: build
+
+on:
+  push:
+    branches: [develop]
+  pull_request:
+    branches: [develop]
+
+permissions:
+  contents: read
+
+jobs:
+  host:
+    name: Host tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compile and run Unity host tests (gcc, coverage)
+        run: |
+          mkdir -p build/host-cov
+          gcc -std=c99 -Wall -Wextra --coverage -Imain/domain -Itests/unity \
+            -c main/domain/pid_controller.c -o build/host-cov/pid_controller.o
+          gcc -std=c99 -Wall -Wextra --coverage -Imain/domain -Itests/unity \
+            -c main/domain/profile_engine.c -o build/host-cov/profile_engine.o
+          gcc -std=c99 -Wall -Wextra --coverage -Itests/unity \
+            -c tests/unity/unity.c -o build/host-cov/unity.o
+          gcc -std=c99 -Wall -Wextra --coverage -Imain/domain -Itests/unity \
+            -c tests/host/test_pid_controller.c -o build/host-cov/test_pid_controller.o
+          gcc -std=c99 -Wall -Wextra --coverage -Imain/domain -Itests/unity \
+            -c tests/host/test_profile_engine.c -o build/host-cov/test_profile_engine.o
+          gcc --coverage build/host-cov/pid_controller.o build/host-cov/unity.o \
+            build/host-cov/test_pid_controller.o -o build/host-cov/test_pid_controller -lm
+          gcc --coverage build/host-cov/profile_engine.o build/host-cov/unity.o \
+            build/host-cov/test_profile_engine.o -o build/host-cov/test_profile_engine -lm
+          ./build/host-cov/test_pid_controller
+          ./build/host-cov/test_profile_engine
+
+      - name: Compile and run config_store host tests (gcc, fakes, coverage)
+        run: |
+          STUBS="-Itests/host/stubs -Imain/app -Imain/domain -Imain/platform -Itests/unity -Itests/host/fakes"
+          gcc -std=c99 -Wall -Wextra --coverage $STUBS \
+            -c main/app/config_store.c -o build/host-cov/config_store.o
+          gcc -std=c99 -Wall -Wextra --coverage $STUBS \
+            -c tests/host/fakes/fake_nvm_param.c -o build/host-cov/fake_nvm_param.o
+          gcc -std=c99 -Wall -Wextra --coverage $STUBS \
+            -c tests/host/fakes/fake_freertos.c -o build/host-cov/fake_freertos.o
+          for t in legacy blob blob_invalid; do
+            gcc -std=c99 -Wall -Wextra --coverage $STUBS \
+              -c tests/host/test_config_store_$t.c -o build/host-cov/test_config_store_$t.o
+            gcc --coverage build/host-cov/config_store.o build/host-cov/profile_engine.o \
+              build/host-cov/fake_nvm_param.o build/host-cov/fake_freertos.o build/host-cov/unity.o \
+              build/host-cov/test_config_store_$t.o -o build/host-cov/test_config_store_$t -lm
+            ./build/host-cov/test_config_store_$t
+          done
+
+      - name: Coverage report (gcov)
+        if: always()
+        run: |
+          { gcov -b build/host-cov/pid_controller.o; \
+            gcov -b build/host-cov/profile_engine.o; \
+            gcov -b build/host-cov/config_store.o; } | tee gcov-summary.txt
+          ls -la *.gcov
+
+      - name: Upload gcov artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-gcov
+          path: |
+            *.gcov
+            gcov-summary.txt
+          if-no-files-found: warn
+
+      - name: HTML coverage report (gcovr)
+        if: always()
+        run: |
+          python3 -m pip install gcovr
+          gcovr --object-directory build/host-cov --root . \
+            --filter 'main/domain/pid_controller\.c' --filter 'main/domain/profile_engine\.c' \
+            --filter 'main/app/config_store\.c' \
+            --html-details coverage.html --print-summary
+
+      - name: Upload HTML coverage artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-html
+          path: |
+            coverage.html
+            coverage.js
+            coverage.css
+          if-no-files-found: warn
+
+      - name: Validate /status fixture
+        run: python3 tests/host/validate_status_json.py tests/host/status_sample.json
+
+      - name: PID math smoke test
+        run: |
+          python3 -m pip install numpy pandas
+          python3 -m unittest discover -s tests/host -p "test_pid_smoke.py" -v
+
+  firmware:
+    name: Firmware build (esp32c6)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build firmware with ESP-IDF
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v6.1.1
+          target: esp32c6
+          path: '.'

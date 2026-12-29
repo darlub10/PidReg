@@ -1,0 +1,18 @@
+{
+  "measured": 72.5,
+  "target": 80.0,
+  "elapsed": 120,
+  "remaining": 480,
+  "total": 600,
+  "pwm_duty": 45,
+  "regulating": 1,
+  "session_id": 3,
+  "mode": 1,
+  "point_temp": 25,
+  "point_time": 60,
+  "curve_temp": 20,
+  "curve_time": 90,
+  "sensor_error": false,
+  "system_error": null,
+  "error_code": 0
+}
